@@ -22,12 +22,21 @@ const Dashboard = () => {
     const fetchAllNotes = async () => {
       startFetchingNotes();
       
-      // Fetch user's own notes
-      const { data: notes, error: notesError } = await supabase
-        .from('notes')
-        .select('*')
-        .eq('user_id', session.user.id)
-        .order('updated_at', { ascending: false });
+      // Run both fetches in parallel to avoid two sequential round-trips
+      const [
+        { data: notes, error: notesError },
+        { data: shared, error: sharedError },
+      ] = await Promise.all([
+        supabase
+          .from('notes')
+          .select('*')
+          .eq('user_id', session.user.id)
+          .order('updated_at', { ascending: false }),
+        supabase
+          .from('collaborators')
+          .select('permission_level, notes(*, profiles!user_id(id, first_name, last_name, avatar_url))')
+          .eq('user_id', session.user.id),
+      ]);
 
       if (notesError) {
         console.error('Error fetching notes:', notesError);
@@ -35,12 +44,6 @@ const Dashboard = () => {
       } else {
         setNotes(notes as Note[]);
       }
-
-      // Fetch notes shared with the user
-      const { data: shared, error: sharedError } = await supabase
-        .from('collaborators')
-        .select('permission_level, notes(*, profiles!user_id(id, first_name, last_name, avatar_url))')
-        .eq('user_id', session.user.id);
 
       if (sharedError) {
         console.error('Error fetching shared notes:', sharedError);
@@ -71,7 +74,7 @@ const Dashboard = () => {
       .channel('realtime notes')
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'notes' },
+        { event: '*', schema: 'public', table: 'notes', filter: `user_id=eq.${session.user.id}` },
         (payload) => {
           console.log('Real-time change received!', payload);
           if (payload.eventType === 'INSERT') {

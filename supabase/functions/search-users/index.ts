@@ -26,21 +26,33 @@ serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     );
 
-    // Search auth.users by email
-    const { data: authUsersData, error: authError } = await supabaseAdmin.auth.admin.listUsers({
-      perPage: 100, // Fetch a reasonable number of users to search through
-      page: 1,
-    });
+    // Paginate through all users and collect those matching the search term.
+    // Using a per-page value of 1000 (the maximum) minimises the number of round-trips.
+    const searchTermLower = searchTerm.toLowerCase();
+    const filteredAuthUsers: { id: string; email?: string }[] = [];
+    let page = 1;
+    const perPage = 1000;
+    while (true) {
+      const { data: authUsersData, error: authError } = await supabaseAdmin.auth.admin.listUsers({
+        perPage,
+        page,
+      });
 
-    if (authError) {
-      console.error('Error listing users:', authError.message);
-      throw new Error('Failed to search users.');
+      if (authError) {
+        console.error('Error listing users:', authError.message);
+        throw new Error('Failed to search users.');
+      }
+
+      authUsersData.users.forEach(user => {
+        if (user.email?.toLowerCase().includes(searchTermLower)) {
+          filteredAuthUsers.push(user);
+        }
+      });
+
+      // Stop when the last page has been consumed
+      if (authUsersData.users.length < perPage) break;
+      page++;
     }
-
-    // Filter users by email containing the search term (case-insensitive)
-    const filteredAuthUsers = authUsersData.users.filter(user =>
-      user.email?.toLowerCase().includes(searchTerm.toLowerCase())
-    );
 
     // Get the IDs of the filtered users
     const userIds = filteredAuthUsers.map(user => user.id);

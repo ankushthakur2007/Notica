@@ -27,23 +27,16 @@ serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     );
 
-    // Fetch user emails from auth.users
-    const { data: authUsers, error: authError } = await supabaseAdmin.auth.admin.listUsers({
-      perPage: 100, // Adjust as needed, max 100 per page
-      page: 1,
-    });
-
-    if (authError) {
-      console.error('Error listing auth users:', authError.message);
-      throw new Error('Failed to fetch user emails.');
-    }
-
+    // Fetch each user's email individually by ID (O(1) per lookup, no full-table scan)
     const userEmailMap = new Map();
-    authUsers.users.forEach(user => {
-      if (userIds.includes(user.id)) {
-        userEmailMap.set(user.id, user.email);
-      }
-    });
+    await Promise.all(
+      userIds.map(async (id: string) => {
+        const { data, error } = await supabaseAdmin.auth.admin.getUserById(id);
+        if (!error && data?.user?.email) {
+          userEmailMap.set(id, data.user.email);
+        }
+      })
+    );
 
     // Fetch profiles from public.profiles
     const { data: profiles, error: profileError } = await supabaseAdmin

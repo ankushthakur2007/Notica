@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useAppStore } from '@/stores/appStore';
 import { supabase } from '@/integrations/supabase/client';
 import { showError, showSuccess } from '@/utils/toast';
@@ -19,6 +19,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PlusCircle, Search, Link as LinkIcon, NotebookText } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
+import { useDebounce } from '@/hooks/use-debounce';
 import CreateFromUrlDialog from '@/components/CreateFromUrlDialog';
 import SkeletonCard from './SkeletonCard';
 
@@ -30,6 +31,18 @@ const NoteList = () => {
   const [newNoteTitle, setNewNoteTitle] = useState('Untitled Note');
   const [isCreatingNote, setIsCreatingNote] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+
+  // Debounce the search term so that the filter is only recomputed after the
+  // user has stopped typing for 300 ms, rather than on every keystroke.
+  const debouncedSearch = useDebounce(searchTerm, 300);
+
+  // Memoize the filtered list so it is only recalculated when the notes array
+  // or the debounced search term actually changes.
+  const filteredNotes = useMemo(() => {
+    if (!debouncedSearch) return notes;
+    const lower = debouncedSearch.toLowerCase();
+    return notes.filter(note => note.title.toLowerCase().includes(lower));
+  }, [notes, debouncedSearch]);
 
   const handleCreateNewNote = async () => {
     if (!user) {
@@ -75,10 +88,6 @@ const NoteList = () => {
       setIsCreatingNote(false);
     }
   };
-
-  const filteredNotes = notes.filter(note =>
-    note.title.toLowerCase().includes(searchTerm.toLowerCase())
-  );
 
   return (
     <div className="p-4 sm:p-6 w-full max-w-6xl mx-auto overflow-y-auto h-full animate-fade-in-up opacity-0" style={{ animationFillMode: 'forwards', animationDelay: '0.2s' }}>

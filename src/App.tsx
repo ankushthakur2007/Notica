@@ -25,7 +25,15 @@ import { Loader2 } from "lucide-react";
 import { useAppStore } from './stores/appStore';
 import { supabase } from './integrations/supabase/client';
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 1000 * 60 * 5,  // 5 minutes
+      gcTime: 1000 * 60 * 10,    // 10 minutes
+      retry: 2,
+    },
+  },
+});
 
 // A layout for protected routes that redirects if the user is not logged in
 const ProtectedLayout = () => {
