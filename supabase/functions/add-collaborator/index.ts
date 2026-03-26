@@ -25,19 +25,32 @@ serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     )
 
-    // Use the admin API to list users and find by email
-    const { data: usersData, error: listError } = await supabaseAdmin.auth.admin.listUsers();
-    
-    if (listError) {
-      console.error('Error listing users:', listError);
-      return new Response(JSON.stringify({ error: 'Failed to search for user.' }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: 500,
+    // Paginate through all users to find the one with the matching email.
+    // Using a per-page value of 1000 (the maximum) minimises the number of round-trips.
+    const emailLower = email.toLowerCase();
+    let user: { id: string; email?: string } | undefined;
+    let page = 1;
+    const perPage = 1000;
+    while (!user) {
+      const { data: usersData, error: listError } = await supabaseAdmin.auth.admin.listUsers({
+        page,
+        perPage,
       });
-    }
 
-    // Find user by email (case-insensitive)
-    const user = usersData.users.find(u => u.email?.toLowerCase() === email.toLowerCase());
+      if (listError) {
+        console.error('Error listing users:', listError);
+        return new Response(JSON.stringify({ error: 'Failed to search for user.' }), {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          status: 500,
+        });
+      }
+
+      user = usersData.users.find(u => u.email?.toLowerCase() === emailLower);
+
+      // Stop when the last page has been consumed
+      if (usersData.users.length < perPage) break;
+      page++;
+    }
 
     if (!user) {
       return new Response(JSON.stringify({ error: 'User with that email not found.' }), {
